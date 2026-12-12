@@ -5,10 +5,14 @@ class Character:  # プレイヤーを管理するクラス
     def __init__(self, name, chips, is_player=False):
         self.name = name  # 名前
         self.chips = chips  # チップ残量
+        self.bet = 0  # ベット額
+        self.d_down = False  # ダブルダウン判定
         self.is_player = is_player  # プレイヤーか対戦相手か
         self.bust = False
         self.fold = False
         self.open20 = False
+        self.blackjack = False
+        self.win = False
         self.hole = []
         self.up = []
 
