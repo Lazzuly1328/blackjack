@@ -67,8 +67,8 @@ def Turn_start():  # ターン前の処理
         while turns < 10:  # ターンのループ処理開始
             deck = Turn_reset()  # デッキとハンドを初期状態にする
             turns += 1
-            player.chip -= ANTE
-            enemy.chip -= ANTE
+            player.chips -= ANTE
+            enemy.chips -= ANTE
             if turns == 10:  # 最終ターンの場合はFinal Turn!!と表示する
                 print("Final Turn!!")
             else:  # 最終ターン以外はターン数を表示する
@@ -81,12 +81,12 @@ def Turn_start():  # ターン前の処理
 
         print("Game Set!!")  # 最終ターンが終わった後はループ終了
     else:  # 上位ステージの処理
-        while player.chip > 0 and enemy.chip > 0:  # どちらかのチップが尽きるまで継続
+        while player.chips > 0 and enemy.chips > 0:  # どちらかのチップが尽きるまで継続
             deck = Turn_reset()  # デッキとハンドを初期状態にする
             turns += 1
             ANTE = ((turns -1) // 10) + 1
-            player.chip -= ANTE
-            enemy.chip -= ANTE
+            player.chips -= ANTE
+            enemy.chips -= ANTE
             if turns > 30:  # 制限ターンの超過判定
                 print("Time Over...")
                 break
@@ -186,37 +186,37 @@ def Settle(player, enemy, judge):  # 精算処理
     total_bet = bets * 2  # ポケット分を除いた全ベット額の合計
     if judge == "P_win":  # プレイヤーの勝利時の処理
         if enemy.fold:  # 対戦相手がフォールド負けだった場合
-            player.chip += total_bet + ANTE *2
+            player.chips += total_bet + ANTE *2
         elif player.d_down:  # ダブルダウンの処理
             if enemy.d_down:  # 両者ダブルダウンの場合はリスクとリターンが倍増する
-                player.chip += total_bet * 2 + ANTE * 2
-                enemy.chip -= total_bet * 2
+                player.chips += total_bet * 2 + ANTE * 2
+                enemy.chips -= total_bet * 2
             else:  # 自分だけダブルダウンしていた場合
-                player.chip += total_bet + ANTE *2
-                enemy.chip -= total_bet // 4
+                player.chips += total_bet + ANTE *2
+                enemy.chips -= total_bet // 4
         else:  # 通常勝利の場合
-            player.chip += total_bet + ANTE * 2
+            player.chips += total_bet + ANTE * 2
     elif judge == "E_win":  # 対戦相手の勝利時の処理
         if player.fold:  # プレイヤーがフォールド負けだった場合
-            enemy.chip += total_bet + ANTE *2
+            enemy.chips += total_bet + ANTE *2
         elif enemy.d_down:  # ダブルダウンの処理
             if player.d_down:  # 両者ダブルダウンの場合はリスクとリターンが倍増する
-                enemy.chip += total_bet * 2 + ANTE * 2
-                player.chip -= total_bet * 2
+                enemy.chips += total_bet * 2 + ANTE * 2
+                player.chips -= total_bet * 2
             else:  # 自分だけダブルダウンしていた場合
-                enemy.chip += total_bet + ANTE * 2
-                player.chip -= total_bet // 4
+                enemy.chips += total_bet + ANTE * 2
+                player.chips -= total_bet // 4
         else:  # 通常勝利の場合
-            enemy.chip += total_bet + ANTE* 2
+            enemy.chips += total_bet + ANTE* 2
     elif judge == "Draw":  # 引き分け処理。賭け金は持ち戻し
-        player.chip += bets + ANTE
-        enemy.chip += bets + ANTE
+        player.chips += bets + ANTE
+        enemy.chips += bets + ANTE
     else:  # 両敗北。賭け金はお互いに全損失
         pass
     if reserve > 0:  # ポケットは持ち主返却
-        player.chip += pocket
+        player.chips += pocket
     elif reserve < 0:
-        enemy.chip += pocket
+        enemy.chips += pocket
     else:
         pass
 
