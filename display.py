@@ -1,4 +1,4 @@
-from cards import card_label, hands_result
+from cards import card_label, hands_result, Open_result
 
 
 def Show_banker(is_banker):  # バンカー表示
@@ -17,7 +17,7 @@ def Show_hand(hole, up):  # プレイヤーの手札情報確認処理
         u_card.append(card_label(card))
     print(f"Face Down / {' '.join(h_card)}")
     print(f"Face Up   / {' , '.join(u_card)}")
-    print(f"Total : {hands_result(hole, up)} (Open : {hands_result([], up)})")
+    print(f"Total : {hands_result(hole, up)} (Open : {Open_result(up, True)})")
 
 
 def Show_opponent(hole, up):  # 対戦相手の手札情報確認処理
@@ -30,7 +30,7 @@ def Show_opponent(hole, up):  # 対戦相手の手札情報確認処理
         u_card.append(card_label(card))
     print(f"Face Down / {' '.join(h_card)}")
     print(f"Face Up   / {' , '.join(u_card)}")
-    print(f"Total : ?? (Open : {hands_result([], up)})")
+    print(f"Total : ?? (Open : {Open_result(up, True)})")
 
 
 LINE_LENGTH = 40

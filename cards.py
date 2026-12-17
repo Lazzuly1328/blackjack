@@ -42,3 +42,15 @@ def hands_result(hole, up):  # ハンドのランクの合計値を返す関数
         else:  # バーストしてなかったらAは11の扱いのまま
             return sum(totals)  # 合計値を返す
     return sum(totals)  # Aがない場合 or Aを全部1点扱いしている場合
+
+
+def Open_result(up, view=False):  # アップカードの表示上の合計値の処理。viewは
+    total = 0  # 合計値
+    for card in up:  # upカードのリストから一枚ずつ取り出して処理していく
+        if card[1] == 1:  # 取り出したカードの値が1の場合
+            total += 1  # そのまま合計値に1を足す
+        else:  # それ以外の場合はその数値分そのまま足す
+            total += card_value(card)
+    if view and total <= 10 and any(card[1] == 1 for card in up):  # view起動状態、かつアップカード合計値が10以下、かつアップカードにAがある場合
+        total += 10
+    return total
