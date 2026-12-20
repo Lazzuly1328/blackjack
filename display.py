@@ -3,9 +3,9 @@ from cards import card_label, hands_result, Open_result
 
 def Show_banker(is_banker):  # バンカー表示
     if is_banker:
-        print("Enemy is Banker!")
+        print("Enemy is The Banker!")
     else:
-        print("You are Banker!")
+        print("You are The Banker!")
 
 
 def Show_hand(hole, up):  # プレイヤーの手札情報確認処理
@@ -41,7 +41,7 @@ def Line(lines=None):
         print("-" * LINE_LENGTH)
     elif lines == 2:
         print("=" * LINE_LENGTH)
-    elif isinstance(lines, str):
+    elif lines == 3:
         print("/" * LINE_LENGTH)
     else:
         print("~" * LINE_LENGTH)

@@ -21,7 +21,6 @@ class Character:  # プレイヤーを管理するクラス
         self.hole = []
         self.up = []
 
-
     def Draw(self, decks):  # カードをハンドに加える処理
         draw = decks.pop()
         if not self.hole:
@@ -39,7 +38,7 @@ class Character:  # プレイヤーを管理するクラス
 
 
 class Boss(Character):  # 対戦相手を管理するクラス
-    def __init__(self, name, chips, levels, boss_unleashed):
+    def __init__(self, name, chips, levels, boss_unleashed=False):
         super().__init__(name, chips)
         self.levels = levels
         self.banker = False

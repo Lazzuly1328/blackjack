@@ -1,7 +1,14 @@
+import random
+
+
 cards = []  # トランプのデフォルト
 for suit in ['♠', '♥', '♦', '♣']:
     for rank in range(1, 14):
         cards.append((suit, rank))
+
+
+def make_deck():
+    return random.sample(cards, len(cards))  # 順番をシャッフルしたcards
 
 
 def card_label(card):  # カードのラベル表示
@@ -27,6 +34,17 @@ def card_value(card):  # ハンドのランクの計算用の関数
         return 10
     else:  # それ以外はそのまま返す
         return rank
+
+
+def Deal(decks, enemy, players):  # 最初に2枚カードを配る処理
+    if enemy.banker:  # 対戦相手が親（バンカー）の時。バンカーは最後にカードが配られる
+        order = players
+    else:  # プレイヤーがバンカーの時
+        order = players[::-1]
+    for chara in order:  # 全員の伏せ札
+        chara.Draw(decks)
+    for chara in order:  # 全員の公開札
+        chara.Draw(decks)
 
 
 def hands_result(hole, up):  # ハンドのランクの合計値を返す関数
