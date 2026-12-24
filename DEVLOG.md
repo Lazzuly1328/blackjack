@@ -1,4 +1,4 @@
-# Blackjack 開発記録
+# BLAST UP! 開発記録
 
 ## 2026-12-24（Python版の開発を振り返って）
 
