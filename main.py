@@ -1,22 +1,26 @@
 import random, sys
 from characters import Character, Boss
-from enemy_ai import CPU_Bet_action, CPU_Draw_action, Update_overconfidence
+from enemy_ai import (CPU_Bet_action, 
+                      CPU_Draw_action,               
+                      Update_overconfidence
+                      )
 from betting import Pay_bet, Judge, Settle
-from cards import Deal, make_deck, hands_result, Open_result
+from cards import card_label, Deal, make_deck, hands_result, Open_result
 from display import Show_banker, Show_hand, Show_opponent, Line
 
 
 stages = 1  # ステージ数
 levels = stages  # 対戦相手のレベル
 
-player = Character("Player", 30, True)  # プレイヤーのチップ数
-enemy = Boss("Enemy", 30, levels)  # 対戦相手のチップ数、強さ、上位ステージ判定
+player = Character("Player", 20, True)  # プレイヤーのチップ数
+enemy = Boss("Enemy", 20, levels)  # 対戦相手のチップ数、強さ、上位ステージ判定
 players = [player, enemy]
 actor, opponent = enemy, player  # 初期先行・後攻
 
 turns = 0  # 初期ターン数
 ANTE = 1  # 場代
 fv_count = 0  # 完全勝利の回数をカウントする変数
+both_bust = False  # 両敗北フラグ。オンになった時点で上位ステージ進出不可
 
 
 def Stage_reset(stages):  # ステージ毎のリセット処理
@@ -34,7 +38,7 @@ def Stage_reset(stages):  # ステージ毎のリセット処理
         print("Final Stage!")
         return {"boss_level": 3}
     else:
-        if fv_count < 3:
+        if fv_count < 3 or both_bust:
             print("EX Stage!!")
         else:
             enemy.Unleash()
@@ -65,9 +69,27 @@ def Turn_reset():  # ターン毎のリセット処理
     return shuffled  # シャッフルしたデッキを戻り値として返す        
 
 
+def Show_chips(player, enemy, ante, *, player_diff=None, enemy_diff=None, settled=False):
+    """支払い直後は今回の増減、精算後はターン全体の収支を表示する。"""
+    for name, hand, diff in (("Player", player, player_diff), ("Enemy", enemy, enemy_diff)):
+        change = ""
+        if diff is not None:
+            change = f" ({diff:+})" if diff else " (±0)"
+        print(f"{name:<6} : {hand.chips:>2}{change}")
+    if not settled:
+        pot = player.paid + enemy.paid + ante * 2
+        print(f"Pot    : {pot:>2}")
+
+
+def Size_options(options, rate):
+    # 番号は固定。チップ数は現在のレートで計算した、このラウンドの目標額。
+    levels = {"MIN": 1, "MED": 2, "MAX": 3}
+    return " , ".join(f"[{levels[name]}] {name} ({levels[name] * rate})" for name in options)
+
+
 def Turn_start():  # 通常・覚醒ステージ共通のターン進行
     global ANTE, turns
-    turn_limit = 30 if enemy.boss_unleashed else 10
+    turn_limit = 30 if enemy.boss_unleashed else 15
 
     while turns < turn_limit and player.chips > 0 and enemy.chips > 0:
         deck = Turn_reset()
@@ -81,7 +103,8 @@ def Turn_start():  # 通常・覚醒ステージ共通のターン進行
 
         player.chips -= ANTE
         enemy.chips -= ANTE
-        print(f"Paid ANTE. (Chips -{ANTE})")
+        print("Paid ANTE.")
+        Show_chips(player, enemy, ANTE, player_diff=-ANTE, enemy_diff=-ANTE)
         Line(1)
 
         if turns == turn_limit:
@@ -136,6 +159,7 @@ def Turn_start():  # 通常・覚醒ステージ共通のターン進行
 
 
 def Resolve_turn(player, enemy):
+    global both_bust
     # Judge() が手札全体のバーストを記録する前に、公開バーストと区別する
     reached_showdown = not (player.fold or enemy.fold or player.bust or enemy.bust)
     player_ultra21 = False
@@ -152,6 +176,7 @@ def Resolve_turn(player, enemy):
         turn_result = "Lose..."
     elif judgement == "D_lose":
         turn_result = "Double lose...!"
+        both_bust = True
     else:
         turn_result = "Draw"
 
@@ -165,15 +190,17 @@ def Resolve_turn(player, enemy):
 
     p_diff = player.chips - player.start_chips
     e_diff = enemy.chips - enemy.start_chips
-    p_sign = f"{p_diff:+}" if p_diff != 0 else "±0"
-    e_sign = f"{e_diff:+}" if e_diff != 0 else "±0"
-
     Line()
-    print(
-        f"{turn_result}", 
-        f"Player : {player.chips} ({p_sign}) / Enemy : {enemy.chips} ({e_sign})",
-        sep="\n"
-        )    
+    if reached_showdown:
+        print("SHOWDOWN!")
+        for name, hand in (("Player", player), ("Enemy", enemy)):
+            cards = " ".join(card_label(card) for card in hand.hole + hand.up)
+            total = hands_result(hand.hole, hand.up)
+            print(f"{name:<6} : {cards}  |  Total : {total}")
+        Line(1)
+
+    print(turn_result)
+    Show_chips(player, enemy, ANTE, player_diff=p_diff, enemy_diff=e_diff, settled=True)
     Line()
     return judgement
 
@@ -223,11 +250,7 @@ def Bet_round(player, enemy):
     else:
         To_player()
 
-    print(
-        f"Player's chips : {player.chips} / Enemy's chips : {enemy.chips}",
-        f"Pocket : {player.paid + enemy.paid + rate * 2}",
-        sep="\n"
-        )
+    Show_chips(player, enemy, rate)
     Line(1)
 
     while not actor.fold:  # ベットラウンドのループ処理。行動毎にactorを入れ替える
@@ -240,6 +263,7 @@ def Bet_round(player, enemy):
         bet_options = []  # Bet選択肢。同上
         raise_options = []  # Raise選択肢。同上
         increases = {}  # AIアクションに必要なチップ数を辞書形式にまとめる
+        chips_before = actor.chips
         step += 1  # ラウンド内のステップ数。
         
         # コールを宣言する際の支払額
@@ -337,7 +361,15 @@ def Bet_round(player, enemy):
 
         # CPUのベットアクション処理
         if actor == enemy:
-            e_order = CPU_Bet_action(player, enemy, enemy.levels, increases, bet_level, turns, ANTE)
+            e_order = CPU_Bet_action(player, 
+                                     enemy, 
+                                     enemy.levels, 
+                                     increases, 
+                                     bet_level, 
+                                     turns, 
+                                     ANTE,
+                                     bet_round_count,
+                                     )
 
             if e_order == "Check":
                 print("Enemy checks.")
@@ -348,43 +380,50 @@ def Bet_round(player, enemy):
             elif e_order == "Bet_MIN":
                 bet_level = 1
                 Pay_bet(actor, 1 * rate)
-                print(f"Enemy bets 1. (Enemy's chips : {enemy.chips})")
+                print(f"Enemy bets {actor.round_bet}.")
+                Show_chips(player, enemy, rate, enemy_diff=actor.chips - chips_before)
                 Line(1)
                 continue
             elif e_order == "Bet_MED":
                 bet_level = 2
                 Pay_bet(actor, 2 * rate)
-                print(f"Enemy bets 2. (Enemy's chips : {enemy.chips})")
+                print(f"Enemy bets {actor.round_bet}.")
+                Show_chips(player, enemy, rate, enemy_diff=actor.chips - chips_before)
                 Line(1)
                 continue
             elif e_order == "Bet_MAX":
                 bet_level = 3
                 Pay_bet(actor, 3 * rate)
-                print(f"Enemy bets 3! (Enemy's chips : {enemy.chips})")
+                print(f"Enemy bets {actor.round_bet}!")
+                Show_chips(player, enemy, rate, enemy_diff=actor.chips - chips_before)
                 Line(1)
                 continue
             elif e_order == "Raise_MED":
                 bet_level = 2
                 Pay_bet(actor, 2 * rate - actor.round_bet)
-                print(f"Enemy raises to 2. (Enemy's chips : {enemy.chips})")
+                print(f"Enemy raises to {actor.round_bet}.")
+                Show_chips(player, enemy, rate, enemy_diff=actor.chips - chips_before)
                 Line(1)
                 continue
             elif e_order == "Raise_MAX":
                 bet_level = 3
                 Pay_bet(actor, 3 * rate - actor.round_bet)
-                print(f"Enemy raises to 3! (Enemy's chips : {enemy.chips})")
+                print(f"Enemy raises to {actor.round_bet}!")
+                Show_chips(player, enemy, rate, enemy_diff=actor.chips - chips_before)
                 Line(1)
                 continue
             elif e_order == "Call":
                 Pay_bet(actor, call_amount)
                 actor.all_in = actor.chips == 0
-                print(f"Enemy calls. (Enemy's chips : {enemy.chips})")
+                print("Enemy calls.")
+                Show_chips(player, enemy, rate, enemy_diff=actor.chips - chips_before)
                 return
             elif e_order == "Double Down":
                 bet_level = 4
                 Pay_bet(actor, 3 * rate, 3 * rate)
                 actor.d_down = True
-                print(f"Enemy declares DOUBLE DOWN!! (Enemy's chips : {enemy.chips})")
+                print("Enemy declares DOUBLE DOWN!!")
+                Show_chips(player, enemy, rate, enemy_diff=actor.chips - chips_before)
                 Line(1)
                 continue
             elif e_order == "BLAST UP":
@@ -392,19 +431,22 @@ def Bet_round(player, enemy):
                 actor.d_down = True
                 actor.b_up = True
                 actor.all_in = actor.chips == 0
-                print(f"Enemy declares BLAST UP!!! (Enemy's chips : {enemy.chips})")
+                print("Enemy declares BLAST UP!!!")
+                Show_chips(player, enemy, rate, enemy_diff=actor.chips - chips_before)
                 return
             elif e_order == "FULL BLAST":
                 Pay_bet(actor, 3 * rate, actor.chips - 3 * rate)
                 actor.d_down = True
                 actor.b_up = True
                 actor.all_in = actor.chips == 0
-                print(f"Enemy declares FULL BLAST!!!! (Enemy's chips : {enemy.chips})")
+                print("Enemy declares FULL BLAST!!!!")
+                Show_chips(player, enemy, rate, enemy_diff=actor.chips - chips_before)
                 return
             elif e_order == "All-in":
                 Pay_bet(actor, actor.chips)
                 actor.all_in = True
-                print(f"Enemy goes All-in! (Enemy's chips : {enemy.chips})")
+                print("Enemy goes All-in!")
+                Show_chips(player, enemy, rate, enemy_diff=actor.chips - chips_before)
                 if actor.round_bet >= 3 * rate:
                     bet_level = max(bet_level, 3)
                 elif actor.round_bet >= 2 * rate:
@@ -434,28 +476,31 @@ def Bet_round(player, enemy):
                 elif "Bet" in options and p_order in ("bet", "b"):  # Betが選択肢にある場合にベットを選んだ場合
                     confirmed = False  # ベット有無の判定
                     while True:
-                        value = input(f"Which bet? {' , '.join(bet_options)} , '◀ Back' : ").lower().strip(" !.")
+                        value = input(f"Which bet? {Size_options(bet_options, rate)} , '◀ Back' : ").lower().strip(" !.")
                         Line(1)
                         if value in ("back", "b", "◀ back", "◀back", "◀", "◀b", "◀ b"):  # backを選んだら戻る
                             break
-                        elif "MIN" in bet_options and value in ("min", "mi", "mini", "minimum"):
+                        elif "MIN" in bet_options and value in ("1", "min", "mi", "mini", "minimum"):
                             bet_level = 1
                             Pay_bet(actor, 1 * rate)
-                            print(f"Bet 1. (Player's chips : {player.chips})")
+                            print(f"Player bets {actor.round_bet}.")
+                            Show_chips(player, enemy, rate, player_diff=actor.chips - chips_before)
                             Line(1)
                             confirmed = True
                             break
-                        elif "MED" in bet_options and value in ("med", "me", "mid", "middle", "medium"):
+                        elif "MED" in bet_options and value in ("2", "med", "me", "mid", "middle", "medium"):
                             bet_level = 2
                             Pay_bet(actor, 2 * rate)
-                            print(f"Bet 2. (Player's chips : {player.chips})")
+                            print(f"Player bets {actor.round_bet}.")
+                            Show_chips(player, enemy, rate, player_diff=actor.chips - chips_before)
                             Line(1)
                             confirmed = True
                             break
-                        elif "MAX" in bet_options and value in ("max", "ma", "maxim", "maximum"):
+                        elif "MAX" in bet_options and value in ("3", "max", "ma", "maxim", "maximum"):
                             bet_level = 3
                             Pay_bet(actor, 3 * rate)
-                            print(f"Bet 3! (Player's chips : {player.chips})")
+                            print(f"Player bets {actor.round_bet}!")
+                            Show_chips(player, enemy, rate, player_diff=actor.chips - chips_before)
                             Line(1)
                             confirmed = True
                             break
@@ -468,26 +513,29 @@ def Bet_round(player, enemy):
                 elif "Call" in options and p_order in ("call", "c"):  # callが選択肢にある場合にコールを選んだ場合
                     Pay_bet(actor, call_amount)
                     actor.all_in = actor.chips == 0
-                    print(f"Call. (Player's chips : {player.chips})")
+                    print("Player calls.")
+                    Show_chips(player, enemy, rate, player_diff=actor.chips - chips_before)
                     return
                 elif "Raise" in options and p_order in ("raise", "r"):  # raiseが選択肢にある場合にレイズを選んだ場合
                     confirmed = False  # レイズ有無の判定
                     while True:  # raise内の選択ループ処理
-                        r_value = input(f"Raise size? {' , '.join(raise_options)} , '◀ Back' : ").lower().strip(" !.")
+                        r_value = input(f"Raise size? {Size_options(raise_options, rate)} , '◀ Back' : ").lower().strip(" !.")
                         Line(1)
                         if r_value in ("back", "b", "◀ back", "◀back", "◀", "◀b", "◀ b"):  # backを選んだら戻る
                             break
-                        elif "MED" in raise_options and r_value in ("med", "me", "mid", "middle", "medium"):
+                        elif "MED" in raise_options and r_value in ("2", "med", "me", "mid", "middle", "medium"):
                             bet_level = 2
                             Pay_bet(actor, 2 * rate - actor.round_bet)
-                            print(f"Make it 2. (Player's chips : {player.chips})")
+                            print(f"Player raises to {actor.round_bet}.")
+                            Show_chips(player, enemy, rate, player_diff=actor.chips - chips_before)
                             Line(1)
                             confirmed = True
                             break                            
-                        elif "MAX" in raise_options and r_value in ("max", "ma", "maxim", "maximum"):
+                        elif "MAX" in raise_options and r_value in ("3", "max", "ma", "maxim", "maximum"):
                             bet_level = 3
                             Pay_bet(actor, 3 * rate - actor.round_bet)
-                            print(f"Raise to 3! (Player's chips : {player.chips})")
+                            print(f"Player raises to {actor.round_bet}!")
+                            Show_chips(player, enemy, rate, player_diff=actor.chips - chips_before)
                             Line(1)
                             confirmed = True
                             break
@@ -506,7 +554,8 @@ def Bet_round(player, enemy):
                             bet_level = 4
                             Pay_bet(actor, 3 * rate, 3 * rate)
                             actor.d_down = True
-                            print(f"DOUBLE DOWN!! (Player's chips : {player.chips})")
+                            print("Player DOUBLE DOWN!!")
+                            Show_chips(player, enemy, rate, player_diff=actor.chips - chips_before)
                             Line(1)
                             confirmed = True
                             break
@@ -528,7 +577,8 @@ def Bet_round(player, enemy):
                             actor.d_down = True
                             actor.b_up = True
                             actor.all_in = actor.chips == 0
-                            print(f"BLAST UP!!! (Player's chips : {player.chips})")
+                            print("Player BLAST UP!!!")
+                            Show_chips(player, enemy, rate, player_diff=actor.chips - chips_before)
                             return
                         elif ready in ("wait", "w", "back", "b"):
                             break
@@ -548,7 +598,8 @@ def Bet_round(player, enemy):
                             actor.d_down = True
                             actor.b_up = True
                             actor.all_in = actor.chips == 0
-                            print(f"FULL BLAST!!!! (Player's chips : {player.chips})")
+                            print("Player FULL BLAST!!!!")
+                            Show_chips(player, enemy, rate, player_diff=actor.chips - chips_before)
                             return
                         elif ready in ("wait", "w", "back", "b"):
                             break
@@ -564,7 +615,8 @@ def Bet_round(player, enemy):
                     if ready in ("all-in", "all in", "all", "a", "ai", "in", "i", "yes", "y", "ok", "o","sure","s", "of course"):
                         Pay_bet(actor, actor.chips)
                         actor.all_in = True
-                        print(f"All-in! (Player's chips : {player.chips})")
+                        print("Player goes All-in!")
+                        Show_chips(player, enemy, rate, player_diff=actor.chips - chips_before)
                         if actor.round_bet >= 3 * rate:
                             bet_level = max(bet_level, 3)
                         elif actor.round_bet >= 2 * rate:
@@ -603,7 +655,7 @@ def P_Draw_round(player, decks):  # プレイヤーのドローラウンド処�
             Line(1)
             player.Draw(decks)
             Show_hand(player.hole, player.up)
-            open_score = Open_result(player.up, True)
+            open_score = Open_result(player.up)
             total = hands_result(player.hole, player.up)
             if open_score == 20:
                 player.open20 = True
@@ -619,7 +671,7 @@ def P_Draw_round(player, decks):  # プレイヤーのドローラウンド処�
         if select in ("h", "hit"):  #hitを選択した場合
             Line(1)
             player.Draw(decks)
-            up_result = Open_result(player.up, True)
+            up_result = Open_result(player.up)
             if up_result > 20:  # アップカードの合計値が20より大きい場合は負け確定
                 player.bust = True
                 Line(1)
@@ -649,7 +701,7 @@ def E_Draw_round(enemy, decks):
     if enemy.d_down or enemy.b_up:
         enemy.Draw(decks)
         Line(1)
-        up_result = Open_result(enemy.up, True)
+        up_result = Open_result(enemy.up)
         Show_opponent(enemy.hole, enemy.up)
         Line(1)
         if up_result > 20:  # アップカードの合計値が20より大きい場合は負け確定
@@ -673,7 +725,7 @@ def E_Draw_round(enemy, decks):
         Line(1)
         enemy.Draw(decks)
         Line(1)
-        up_result = Open_result(enemy.up, True)
+        up_result = Open_result(enemy.up)
         Show_opponent(enemy.hole, enemy.up)
 
         if up_result > 20:
@@ -693,7 +745,7 @@ def E_Draw_round(enemy, decks):
 
 
 def Ask_retry():  # 終了時のリトライ確認
-    global stages, fv_count, ANTE
+    global stages, fv_count, ANTE, both_bust
     while True:
         Line(3)
         ans = input("Play again from 1st Stage? 'Yes' , 'No' : ").lower().strip(" !.")
@@ -704,6 +756,7 @@ def Ask_retry():  # 終了時のリトライ確認
             ANTE = 1
             enemy.boss_unleashed = False
             enemy.banker = False
+            both_bust = False
             return
         elif ans in ("no", "n", "quit", "q", "exit", "end"):
             print("Thank you for playing !")
@@ -738,13 +791,19 @@ def Stage_result(player, enemy):  # ゲーム終了後の処理
                 print("Flawless Victory!!!")
                 fv_count += 1
                 if fv_count == 3:  # 上位ステージ進出判定
-                    print("You are the Winner!!!", "And...", "The Champion is coming...!!", sep="\n")
+                    print("You are the Winner!!!", 
+                          "And...", "The Champion is coming...!!", 
+                          sep="\n")
                     stages += 1
                 else:
-                    print("GAME CLEAR!!!", "Thank you for playing!!", sep="\n")
+                    print("GAME CLEAR!!!", 
+                          "Thank you for playing!!", 
+                          sep="\n")
                     Ask_retry()
             else:
-                print("You are the Winner!!!", "Thank you for playing!!", sep="\n")
+                print("You are the Winner!!!", 
+                      "Thank you for playing!!", 
+                      sep="\n")
                 Ask_retry()
         elif player.chips == enemy.chips:  # 引き分け
             print("Draw...")
@@ -752,30 +811,53 @@ def Stage_result(player, enemy):  # ゲーム終了後の処理
         else:
             print("You Lose...")
             Ask_retry()
+
+    # 勝敗条件を通常ステージと統一・演出を変更予定
+
     else:  # Ex stageの処理
         if not enemy.boss_unleashed:  # 通常EX Stageの処理
             if player.chips > enemy.chips:  # プレイヤーのチップが多い場合
-                print("CONGRATULATIONS!!!!", "You are the Champion!!!", sep="\n")
-                Ask_retry()
+                if enemy.chips < ANTE * 2:  # 対戦相手が場代＋MINベットを払えない場合は完全勝利   
+                    print("CONGRATULATIONS!!!!", 
+                          "You are the Champion!!!", 
+                          sep="\n")
+                else:
+                    print("Well played!", 
+                          "Yet... I know you can go even further.", 
+                          sep="\n")
             elif player.chips == enemy.chips:  # 引き分け
-                print("Draw...")
-                Ask_retry()
+                print("Draw.",
+                      "So close!", 
+                      sep="\n")
             else:  # 対戦相手のチップが多い場合
-                print("You Lose...", "Go Next...!", sep="\n")
-                Ask_retry()
+                print("You Lose...", 
+                      "Go Next...!", 
+                      sep="\n")
         else:  # 上位ステージの処理
-            if enemy.chips < ANTE * 2 and player.chips >= ANTE * 2:  # 対戦相手が続行不能になった場合
-                print("ULTRA VICTORYYYY!!!!!", "YOU ARE THE LEGEND!!!!", sep="\n")
-                Ask_retry()
-            else:  # プレイヤーが続行不能・時間切れの場合
-                print("Defeat...", "Try again...!", sep="\n")
-                Ask_retry()
+            if player.chips > enemy.chips:  # プレイヤーのチップが多い場合
+                if enemy.chips < ANTE * 2:  # 対戦相手が場代＋MINベットを払えない場合は完全勝利
+                    print("UNBELIEVABLE!!!!!!",
+                          "A NEW LEGEND IS BORN!!!!",
+                          sep="\n")
+                else:
+                    print("EXCELLENT!!!!", 
+                          "You are the ONE!!!", 
+                          sep="\n")
+            elif player.chips == enemy.chips:  # 引き分け
+                print("Draw.",
+                      "So close!", 
+                      sep="\n")
+            else:  # 対戦相手のチップが多い場合
+                print("You Lose...", 
+                      "Go Next...!", 
+                      sep="\n")
+        Ask_retry()
 
 
 def Run_game():
     while True:
-        player.chips = 30
-        enemy.chips = 30
+        player.chips = 20
+        enemy.chips = {1: 10, 2: 15, 3: 20, 4: 30}[stages]
         stage_config = Stage_reset(stages)
         enemy.levels = stage_config["boss_level"]
         Line(2)

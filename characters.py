@@ -5,6 +5,7 @@ class Character:  # プレイヤーを管理するクラス
     def __init__(self, name, chips, is_player=False):
         self.name = name  # 名前
         self.chips = chips  # チップ残量
+        self.start_chips = chips
         self.bet = 0  # ベット額
         self.round_bet = 0
         self.paid = 0
@@ -46,5 +47,5 @@ class Boss(Character):  # 対戦相手を管理するクラス
         self.boss_unleashed = boss_unleashed
 
     def Unleash(self):  # 上位のEXステージに進出時の処理
-        self.chips = 100  # 対戦相手のチップを100枚にする
+        self.chips = 50  # 対戦相手のチップを50枚にする
         self.boss_unleashed = True  # 上位ステージに切り替え

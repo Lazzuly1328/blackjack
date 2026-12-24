@@ -67,30 +67,17 @@ def Settle(player, enemy, judge, ante):  # 精算処理
     extra_bets = player.extra + enemy.extra
     total_bet = bets * 2 + extra_bets  # ポケット分を除いた、ダブルダウンの追加ベット込みの全ベット額の合計
 
-    if winner:  # winnerがNoneではない場合（引き分けや両敗北以外の場合）
-        if loser.fold:  # 敗者がフォールド負けだった場合
-            winner.chips += total_bet + ANTE * 2
-        elif winner.d_down or loser.d_down:  # ダブルダウンの処理
-            if winner.d_down and loser.d_down:  # 両者ダブルダウンの場合はリスクとリターンが倍増する
-                loser.chips -= total_bet
-                if loser.chips < 0:
-                    winner.chips += total_bet * 2 - abs(loser.chips) + ANTE * 2
-                    loser.chips = 0
-                else:
-                    winner.chips += total_bet * 2 + ANTE * 2
-            elif winner.d_down:  # 勝者だけダブルダウンしていた場合
-                loser.chips -= winner.extra
-                if loser.chips < 0:
-                    winner.chips += total_bet + winner.extra - abs(loser.chips) + ANTE * 2
-                    loser.chips = 0
-                else:
-                    winner.chips += total_bet + winner.extra + ANTE * 2
+    if winner:  # 勝敗結果をいくつかまとめたもの。まとめた内容は過去の更新ログを参照
+        additional = 0
 
-            else:  # 敗者だけがダブルダウンしていた場合
-                winner.chips += total_bet + ANTE * 2
+        if not loser.fold:
+            if winner.d_down and loser.d_down:
+                additional = min(loser.chips, loser.bet + loser.extra)
+            elif winner.d_down:
+                additional = min(loser.chips, winner.extra)
 
-        else:  # 通常勝利の場合
-            winner.chips += total_bet + ANTE * 2
+        loser.chips -= additional
+        winner.chips += total_bet + additional + ANTE * 2
 
     elif judge == "Draw":  # 引き分け処理。賭け金は持ち戻し
         player.chips += bets + player.extra + ANTE
